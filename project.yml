@@ -10,7 +10,6 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: Empratore/App
-    resources:
       - path: Empratore/Resources
       - path: Empratore/Assets.xcassets
     settings:
