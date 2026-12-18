@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Empratore — محرر عظام UMA</title>
+<meta name="claude:search" content="Empratore is an interactive 3D viewer and editor for a UMA humanoid skeleton with male and female rigs. A lit mannequin follows the bones. Drag to orbit, pinch or scroll to zoom, tap a joint to select it. An editable JSON panel changes position, rotation and scale, with live checks for hashes, parents and quaternions, and a changed-bones export. Similar to a rig inspector or bone debugger.">
+<style>
+:root{--bg:#fff;--fg:#1f2328;--mut:#667085;--card:#f4f5f7;--line:#d0d5dd;--acc:#1a73e8;--sel:#d93025;--ok:#188038;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1115;--fg:#e6e8eb;--mut:#9aa3b0;--card:#1a1d23;--line:#343a44;--acc:#6ea8fe;--sel:#ff6b5e;--ok:#5bd68a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1115;--fg:#e6e8eb;--mut:#9aa3b0;--card:#1a1d23;--line:#343a44;--acc:#6ea8fe;--sel:#ff6b5e;--ok:#5bd68a;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:900px;margin:0 auto;padding:10px 12px 22px;display:flex;flex-direction:column;gap:10px}
+h1{font-size:18px;margin:2px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,button,input[type=color]{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;max-width:100%}
+input[type=color]{padding:1px 3px;height:32px;width:42px}
+button{cursor:pointer}button:active{border-color:var(--acc)}
+label{color:var(--mut);display:flex;gap:5px;align-items:center}
+#wrap{position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;height:56vh;min-height:300px;overflow:hidden}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+#hint{position:absolute;bottom:6px;inset-inline:0;text-align:center;font-size:12px;color:var(--mut);pointer-events:none}
+#info{color:var(--mut);font-size:13px;direction:ltr;text-align:left;overflow-wrap:anywhere}
+textarea{width:100%;height:280px;direction:ltr;text-align:left;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical}
+#st{font-size:13px;min-height:20px;color:var(--ok)}#st.err{color:var(--sel)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+header{padding:6px 0 2px;border-bottom:1px solid var(--line)}
+.brand{font:700 28px/1.1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.16em;direction:ltr;text-align:start}
+.brand::after{content:"";display:block;width:46px;height:3px;border-radius:2px;background:var(--acc);margin-top:6px}
+.sub{color:var(--mut);font-size:13px;margin-top:4px}
+#au{font-size:13px;color:var(--ok);overflow-wrap:anywhere}#au.err{color:var(--sel)}
+#ex{display:none;height:130px}
+footer{color:var(--mut);font-size:12px;direction:ltr;text-align:left;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand">Empratore</div><div class="sub">محرر عظام UMA ثلاثي الأبعاد</div></header>
+<div class="row">
+<select id="sk" aria-label="الهيكل"><option value="male">ذكر</option><option value="female">أنثى</option></select>
+<select id="bn" aria-label="العظمة"></select>
+</div>
+<div class="row">
+<button data-v="0,.1">أمامي</button><button data-v="1.5708,.1">جانبي</button><button data-v="3.1416,.1">خلفي</button><button data-v=".75,.25">مائل</button>
+<label><input type="checkbox" id="bd" checked> جسم</label>
+<label><input type="checkbox" id="sl"> هيكل</label>
+<label><input type="checkbox" id="mx" checked> عكس X (نظام Unity اليساري)</label>
+<label>الزي <input type="color" id="oc" value="#4a5568"></label>
+</div>
+<div id="wrap"><canvas id="cv"></canvas><div id="hint">اسحب للتدوير، وقرّب بالقرصة أو العجلة، واضغط نقطة لاختيار عظمتها</div></div>
+<div id="info"></div>
+<textarea id="ta" spellcheck="false" aria-label="JSON العظمة"></textarea>
+<div id="st"></div>
+<div id="au"></div>
+<div class="row"><button id="rb">إعادة العظمة</button><button id="ra">إعادة الكل</button><button id="nq">تطبيع الدوران</button><button id="rh">تحديث الهاش من الاسم</button><button id="xp">تصدير المعدَّل</button></div>
+<textarea id="ex" readonly spellcheck="false" aria-label="تصدير"></textarea>
+<footer id="ft"></footer>
+</main>
+<script src="three.min.js"></script>
+<script>
+const DATA={"male":[["bone_Head",-2111735698,96688289,[-0.0446202829,-0.00395374279,-5.96606675e-09],[-3.27132825e-13,-3.14634832e-07,0.113439821,0.993544877],[0.999999881,0.999999881,1]],["bone_Right_Finger41",-1919801108,-1367065569,[-0.0456970781,-0.00447830185,-0.0200432576],[0.0258174837,-0.0861103907,-0.140211299,0.986032128],[0.99999994,1.00000012,1]],["bone_Left_Finger42",-1809306289,220298485,[-0.0163649358,3.81469718e-08,0],[-9.20855114e-10,1.39240341e-10,-0.149508163,0.988760531],[0.99999994,0.99999994,0.99999994]],["bone_Spine1",-1541408846,-1051086991,[-0.130390659,-0.000116533636,-3.2321737e-10],[-1.37138014e-14,-7.07354886e-08,0.0255031325,0.999674737],[1,1,1]],["bone_RightArm",-1391784435,92030410,[-0.07381998,0,0],[-0.0148630235,0.221670672,-0.0082507804,0.97497344],[1,0.99999994,1]],["bone_RightHand",-1367065569,1507255706,[-0.135163918,0,0],[0.680546224,0.00267367647,-0.0213910211,0.73238796],[1,1.00000012,1.00000012]],["bone_LeftLeg",-1305646021,-285661123,[-0.211447164,0,0],[3.41283002e-10,7.45731299e-09,0.0166850667,0.999860823],[1,1.00000012,1]],["bone_LeftToe",-1258743979,-344692431,[-0.0550651811,0.0648240447,-9.53674295e-09],[2.63404742e-09,2.63430899e-09,-0.707106829,0.707106829],[1,1,1]],["bone_Left_Weapon",-1197037021,1892485702,[-0.0533402413,-0.00351470942,-0.000763432938],[0.00634028483,0.041255556,-0.037034899,0.998441875],[1.00000048,1.00000012,0.999999762]],["bone_LeftForeArm",-1129867206,1604555488,[-0.133763954,0,0],[1.14134602e-09,-2.9780459e-08,0.0382972173,0.999266386],[1,1,1]],["bone_Spine",-1051086991,1529948125,[-0.0479800031,-0.000254631741,7.92339421e-08],[-2.08047595e-06,6.93676043e-07,-0.000398159027,0.99999994],[1,1,1]],["bone_Left_Finger22",-1032680759,1534843763,[-0.0214483067,0,4.76837148e-09],[-3.91456156e-09,-1.42247703e-09,-0.114848234,0.99338305],[1,1,1]],["bone_Right_Finger31",-1026310613,-1367065569,[-0.0510427095,-0.00664260844,-0.0112954807],[-0.00546285557,-0.0402203575,-0.128533617,0.990874171],[0.999999881,0.999999881,1]],["bone_LeftClav",-617253997,-1541408846,[-0.130330116,-0.0202746261,0.0313924029],[-0.538633525,-0.0105943047,0.842450023,0.00630115485],[1,0.99999994,1]],["bone_Left_Finger32",-613827704,1113647666,[-0.0191322695,3.81469718e-08,0],[-2.14233431e-09,-3.5717842e-09,-0.0765454099,0.99706614],[0.99999994,1.00000012,1]],["bone_Right_Finger21",-607613078,-1367065569,[-0.0533402413,-0.00351470942,0.00076337572],[-0.00634025736,-0.0412556976,-0.037034899,0.998441875],[1.00000012,1.00000012,1]],["bone_Left_Finger12",-379594486,1884719280,[-0.021505814,0,2.38418574e-09],[1.39343748e-09,-9.94777177e-11,-0.0712089241,0.997461438],[1,1,1]],["bone_Right_Finger01",-369168920,-1367065569,[-0.0226665102,0.00873706769,0.0142894452],[-0.741058767,0.244139358,0.0310025122,0.624713361],[1.00000012,1,1]],["bone_Left_Spine_Backpack",-353109963,-1541408846,[-0.0815082565,-0.0746385381,-2.82210607e-07],[0.727298677,0.68632108,3.6239478e-06,9.35097376e-07],[1,1.00000024,1.00000024]],["bone_LeftAnkle",-344692431,-1305646021,[-0.21981205,4.76837148e-09,0],[-0.0239011217,0.0604344718,-0.0359027497,0.997239888],[0.99999994,0.999999702,0.999999881]],["bone_LeftLegUpper",-285661123,1529948125,[7.62939436e-08,9.11250382e-08,0.0503300503],[0.0227126926,0.997462511,0.0330833793,0.0588066839],[0.99999994,1,1]],["bone_Left_Finger02",-263919541,1766701553,[-0.0222814549,0,0],[-6.97557845e-10,-1.48848267e-08,-0.0468123108,0.998903751],[0.99999994,0.99999994,0.999999881]],["bone_Right_Finger11",-253371223,-1367065569,[-0.0523419939,-0.00438854191,0.0116249295],[-3.34913093e-05,-0.015053926,-0.0785772949,0.996794403],[1.00000012,1.00000012,1.00000012]],["bone_Hips_Dummy",-248343593,1529948125,[0,0,0],[4.37109264e-08,1.02917227e-06,4.33125706e-07,1],[1,1,1]],["bone_RightAnkle",-115488425,1082519766,[-0.21981205,-2.38418574e-09,-9.53674295e-09],[0.0239011105,-0.0604345575,-0.0359027348,0.997239888],[0.99999994,0.999999762,0.99999994]],["bone_RightClav",92030410,-1541408846,[-0.130330116,-0.0202744547,-0.0313925147],[0.538633525,0.0105919614,0.842450023,0.00629966566],[1,1.00000012,1]],["bone_Neck",96688289,-1541408846,[-0.143704757,-0.0102021145,-6.00741643e-08],[6.18079128e-14,3.99176855e-07,-0.143920109,0.989589334],[1,1,1]],["bone_Left_Finger41",220298485,1892485702,[-0.0456970967,-0.00447830185,0.0200432558],[-0.0258174855,0.0861103907,-0.140211299,0.986032128],[0.99999994,1.00000024,1.00000012]],["bone_Right_Finger42",345733462,-1919801108,[-0.0163649358,0,0],[-1.74517611e-09,4.03152134e-09,-0.149508148,0.988760531],[1,1.00000012,1]],["bone_Right_Spine_Weapon",640639971,-1541408846,[-0.042887114,-0.0787816867,0.0749996528],[0.706261814,0.707950771,3.21295011e-06,5.42984651e-07],[1,1.00000012,1]],["bone_RightLegUpper",952826536,1529948125,[-7.62939436e-08,-4.84704188e-08,-0.0503300503],[0.0227127261,0.997462392,-0.0330847949,-0.0588081293],[0.99999994,1.00000012,0.99999994]],["bone_RightLeg",1082519766,952826536,[-0.211447179,0,-9.53674295e-09],[1.11766296e-09,-1.11587761e-08,0.0166850649,0.999860823],[1,1.00000012,1]],["bone_Left_Finger31",1113647666,1892485702,[-0.0510427095,-0.00664260844,0.0112954779],[0.00546285883,0.0402203612,-0.128533632,0.990874171],[0.999999821,1,1.00000012]],["bone_Right_Finger22",1120001744,-607613078,[-0.021448344,-3.81469718e-08,0],[-9.2516006e-10,1.06960732e-10,-0.114848211,0.99338305],[1,1,0.999999881]],["bone_Left_Spine_Weapon",1121682369,-1541408846,[-0.0428870395,-0.0787810013,-0.0750003383],[0.706261814,0.707950771,3.21295011e-06,5.42984651e-07],[1,1.00000012,1]],["bone_RightToe",1179749304,-115488425,[-0.0550651774,0.0648240373,-9.53674295e-09],[1.27598737e-13,-1.27619839e-13,-0.707106829,0.707106829],[1,0.99999994,1]],["bone_RightForeArm",1507255706,-1391784435,[-0.133763954,-1.19209287e-09,3.81469718e-08],[-1.14134613e-09,2.97804608e-08,0.0382972211,0.999266386],[1,1.00000012,1]],["bone_Hips",1529948125,2018908708,[0,0,0],[-0.499999642,0.500000358,0.499999642,0.500000358],[1,1,1]],["bone_Left_Finger21",1534843763,1892485702,[-0.0533402227,-0.00351470942,-0.000763373333],[0.00634025969,0.0412556976,-0.037034899,0.998441875],[1.00000012,1.00000012,1]],["bone_Right_Finger32",1541074833,-1026310613,[-0.0191322695,0,-4.76837148e-09],[3.07092463e-09,3.50049567e-09,-0.0765454099,0.99706614],[0.99999994,1,0.99999994]],["bone_Right_Weapon",1574426499,-1367065569,[-0.0533402823,-0.00351470942,0.000763247022],[-0.00634028669,-0.0412557386,-0.0370348021,0.998441875],[0.999999881,1.00000024,1.00000012]],["bone_LeftArm",1604555488,-617253997,[-0.0738199577,7.15255721e-09,0],[0.0148630245,-0.221670702,-0.00825078227,0.97497344],[1,1.00000012,1.00000012]],["bone_Left_Finger01",1766701553,1892485702,[-0.0226664916,0.00873706769,-0.014289448],[0.741058707,-0.244139403,0.0310025141,0.624713421],[1,1.00000012,1]],["bone_Right_Finger12",1777110291,-253371223,[-0.021505814,0,0],[1.85791671e-09,-1.32636999e-10,-0.0712089464,0.997461438],[1,1,0.999999881]],["bone_Left_Finger11",1884719280,1892485702,[-0.0523419939,-0.00438854191,-0.0116249295],[3.34957695e-05,0.0150539232,-0.0785773173,0.996794403],[1,1.00000012,1.00000012]],["bone_LeftHand",1892485702,-1129867206,[-0.135163888,2.38418574e-09,0],[-0.680546224,-0.00267365365,-0.0213910043,0.73238796],[0.99999994,0.999999881,0.99999994]],["bone_Right_Finger02",1895283794,-369168920,[-0.0222813785,0,-3.81469718e-08],[1.48848249e-08,-6.97557567e-10,-0.0468122959,0.998903751],[1,1,1]],["Bip01",2018908708,858159017,[0,0,0.487912029],[0,0,0.707106292,0.707107246],[1,1,1]]],"female":[["bone_Head",-2111735698,96688289,[-0.0388151556,-0.00395374279,-5.96613958e-09],[-1.63595998e-13,-2.18270259e-07,0.078696318,0.996898651],[1,1,1]],["bone_Spine1",-1541408846,-1051086991,[-0.109259523,-9.78875105e-05,-2.71511452e-10],[-1.3592644e-13,-1.6745814e-07,0.0603757277,0.99817574],[1,1,1]],["bone_RightArm",-1391784435,92030410,[-0.0544884875,0,7.62939436e-08],[0.0291759949,0.311692744,-0.0597372279,0.9478544],[1,1.00000024,1.00000012]],["bone_RightHand",-1367065569,1507255706,[-0.12815696,1.90734859e-08,3.81469718e-08],[0.678493917,-0.0356318615,-0.0570092462,0.731523275],[1.00000012,1.00000012,1]],["bone_LeftLeg",-1305646021,-285661123,[-0.241246581,0,0],[-6.27012808e-12,-1.11855671e-08,0.041070465,0.999156237],[0.999999881,0.99999994,0.99999994]],["bone_LeftToe",-1258743979,-344692431,[-0.0755516812,0.0470809527,0],[2.07569769e-07,9.79948567e-08,-0.707106709,0.707106829],[1.00000012,1,1.00000012]],["bone_Left_Weapon",-1197037021,1892485702,[-0.0533402227,-0.0035147476,-0.000763406744],[0.00634003943,0.0412555784,-0.0370346382,0.998441935],[1.00000048,1,0.999999881]],["bone_LeftForeArm",-1129867206,1604555488,[-0.128511503,-4.76837148e-09,3.81469718e-08],[-1.22464305e-08,2.81729395e-08,0.164320216,0.986407042],[1,0.999999821,1]],["bone_Spine",-1051086991,1529948125,[-0.0440927483,0.00523511972,4.27982734e-08],[-2.10337907e-06,7.17442958e-07,-0.0352972522,0.999376833],[1,0.99999994,0.99999994]],["bone_Left_Finger22",-1032680759,1534843763,[-0.0194328688,-3.81469718e-08,0],[1.31282212e-08,-2.15540785e-09,-0.230693221,0.973026514],[1,1.00000012,1]],["bone_LeftClav",-617253997,-1541408846,[-0.0955535844,-0.0185027961,0.0272127669],[-0.587785184,-0.000235161424,0.809016943,-0.000321301079],[1,1.00000012,1]],["bone_Right_Finger21",-607613078,-1367065569,[-0.0450273305,-0.00301689142,-0.00932002999],[0.0959061012,-0.127101168,-0.21549879,0.963435292],[1,1,1.00000012]],["bone_Left_Finger12",-379594486,1884719280,[-0.0216014087,3.81469718e-08,0],[-6.38689901e-09,1.30699862e-09,-0.200482726,0.979697227],[0.999999881,1,0.99999994]],["bone_Right_Finger01",-369168920,-1367065569,[-0.0174792483,0.0123435976,0.024627829],[-0.684356749,0.156272218,-0.0350715071,0.711340189],[1.00000012,0.99999994,1]],["bone_Left_Spine_Backpack",-353109963,-1541408846,[-0.0588060729,-0.0746385455,-2.82210664e-07],[0.727298677,0.68632108,3.62394917e-06,9.35095784e-07],[1.00000012,1.00000024,1.00000024]],["bone_LeftAnkle",-344692431,-1305646021,[-0.238296553,1.19209287e-09,0],[-0.105494574,0.0442688949,-0.028501628,0.993025124],[1,1,1]],["bone_LeftLegUpper",-285661123,1529948125,[7.62939436e-08,9.47185583e-08,0.0508854911],[-0.00783271715,0.999123633,0.00294675562,0.0410116725],[1,1,0.99999994]],["bone_Left_Finger02",-263919541,1766701553,[-0.0280644987,0,0],[1.85618643e-09,-1.54980112e-10,-0.0832043141,0.9965325],[1.00000012,1,1.00000012]],["Bip01 L ForeTwist",-260147323,1604555488,[-0.128511503,-4.76837148e-09,3.81469718e-08],[0.012737764,0.00212194561,0.164306521,0.986324787],[1,0.999999881,0.99999994]],["bone_Right_Finger11",-253371223,-1367065569,[-0.0487910844,-0.00422607409,0.0108171171],[-0.0705934167,0.0112547101,-0.160168067,0.984497905],[1.00000012,1,0.99999994]],["bone_RightAnkle",-115488425,1082519766,[-0.238296583,0,9.53674295e-09],[0.105494723,-0.0442687832,-0.0285016224,0.993025064],[1.00000012,1.00000012,0.99999994]],["Bip01 R ForeTwist1",-69740403,218011720,[-0.06407848,9.53674295e-09,0],[-0.0129133062,-2.97036262e-08,-7.83480569e-09,0.999916613],[1,0.99999994,1.00000012]],["bone_RightClav",92030410,-1541408846,[-0.0955535844,-0.0185026452,-0.0272128712],[0.587785244,0.000232916893,0.809016943,-0.000322930457],[1.00000012,1.00000012,1]],["bone_Neck",96688289,-1541408846,[-0.124430619,-0.0213553514,-6.6774831e-08],[1.33012416e-13,4.94723224e-07,-0.178368598,0.983963788],[1.00000012,1.00000012,1]],["Bip01 R ForeTwist",218011720,-1391784435,[-0.128511503,-2.38418574e-09,-7.62939436e-08],[-0.0127377575,-0.00212188414,0.164306536,0.986324787],[1.00000024,1,1.00000012]],["Bip01 L ForeTwist1",520021615,-260147323,[-0.06407848,0,-3.81469718e-08],[0.0129133072,-1.92423272e-10,-1.48999186e-08,0.999916613],[1,0.999999881,1.00000012]],["bone_Right_Spine_Weapon",640639971,-1541408846,[-0.0201847833,-0.0787817016,0.0749998838],[0.706261814,0.707950771,3.21295011e-06,5.42984424e-07],[1,1.00000012,1]],["bone_RightLegUpper",952826536,1529948125,[-7.62939436e-08,-4.64174725e-08,-0.0508854911],[-0.00783265103,0.999123573,-0.00294813793,-0.0410131179],[1,0.99999994,1]],["bone_RightLeg",1082519766,952826536,[-0.241246596,0,0],[7.9634771e-11,3.73170961e-09,0.0410704687,0.999156237],[1,1,1]],["bone_Right_Finger22",1120001744,-607613078,[-0.0194329061,-3.81469718e-08,0],[-3.37485462e-09,-1.11414133e-09,-0.230693236,0.973026514],[1,1,1]],["bone_Left_Spine_Weapon",1121682369,-1541408846,[-0.0201847833,-0.0787810385,-0.0750001222],[0.706261814,0.707950771,3.21295011e-06,5.42984424e-07],[1,1.00000012,1]],["bone_RightToe",1179749304,-115488425,[-0.0755516738,0.0470809527,-9.53674295e-09],[-8.95620147e-08,-1.63319015e-07,-0.707106709,0.707106829],[1.00000012,1,1.00000012]],["bone_RightForeArm",1507255706,-1391784435,[-0.128511503,-2.38418574e-09,-7.62939436e-08],[2.45218157e-09,3.06214964e-08,0.16432023,0.986407042],[1.00000024,1,1]],["bone_Hips",1529948125,2018908708,[0,0,0],[-0.499999642,0.500000358,0.499999642,0.500000358],[1,0.99999994,0.99999994]],["bone_Left_Finger21",1534843763,1892485702,[-0.0450273119,-0.00301685324,0.00932002999],[-0.0959060937,0.127101183,-0.215498835,0.963435292],[0.999999881,0.999999881,0.99999994]],["bone_Right_Weapon",1574426499,-1367065569,[-0.0533403009,-0.00351467123,0.000763244636],[-0.00634052558,-0.0412557833,-0.0370348319,0.998441875],[0.999999762,0.99999994,1.00000024]],["bone_LeftArm",1604555488,-617253997,[-0.0544884875,2.38418574e-09,-7.62939436e-08],[-0.0291759949,-0.311692744,-0.0597372279,0.9478544],[1,1.00000024,1.00000012]],["bone_Left_Finger01",1766701553,1892485702,[-0.0174792483,0.0123436349,-0.024627829],[0.684356749,-0.156272233,-0.035071522,0.711340189],[0.999999881,0.999999821,0.999999881]],["bone_Right_Finger12",1777110291,-253371223,[-0.0216013715,0,0],[-4.43697878e-09,8.5129539e-09,-0.200482726,0.979697227],[1.00000012,1.00000012,1.00000012]],["bone_Left_Finger11",1884719280,1892485702,[-0.0487910844,-0.0042260359,-0.0108171171],[0.0705934241,-0.0112547083,-0.160168126,0.984497905],[0.999999881,0.999999881,0.999999881]],["bone_LeftHand",1892485702,-1129867206,[-0.12815693,3.81469718e-08,-3.81469718e-08],[-0.678493917,0.0356318392,-0.0570092686,0.731523275],[0.99999994,1,1]],["bone_Right_Finger02",1895283794,-369168920,[-0.0280644987,0,0],[-7.42474571e-09,6.1992067e-10,-0.0832043439,0.9965325],[1,1,1]],["Bip01",2018908708,858159017,[0,2.72856127e-10,0.55250001],[0,0,0.707106292,0.707107365],[0.99999994,0.99999994,1]]]};
+const SRC={file:'assetindexer_1',unity:'2018.4.12f1',sha256:'3357a3999303698e7527e71506b5dc8093eaab8a456f1351938635f01170025b'};
+const $=s=>document.querySelector(s),cp=o=>JSON.parse(JSON.stringify(o)),hex=h=>'0x'+(h>>>0).toString(16);
+const CT=(()=>{const t=new Int32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c}return t})();
+const crc=s=>{let c=-1;for(const u of new TextEncoder().encode(s))c=CT[(c^u)&255]^(c>>>8);return(c^-1)|0};
+const ROOT=crc('bone_Root'),hid=()=>bones.findIndex(b=>b.name==='bone_Head');
+let T,scene,cam,ren,SPH,M3,skel,marker,grp=[],lat=[],face=[],bones=[],orig=[],sel=0,last=null,tgt,yaw=0,pit=.1,dist=2.4,dirty=false;
+const mk=a=>({position:{x:a[3][0],y:a[3][1],z:a[3][2]},rotation:{x:a[4][0],y:a[4][1],z:a[4][2],w:a[4][3]},scale:{x:a[5][0],y:a[5][1],z:a[5][2]},name:a[0],hash:a[1],parent:a[2]});
+const I=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+const FX=m=>$('#mx').checked?[-m[0],-m[1],-m[2],-m[3],...m.slice(4)]:m;
+const key=b=>JSON.stringify([b.name,b.hash,b.parent,b.position,b.rotation,b.scale]),isEd=i=>key(bones[i])!==key(orig[i]);
+function mul(A,B){const C=new Array(16);for(let r=0;r<4;r++)for(let c=0;c<4;c++){let s=0;for(let k=0;k<4;k++)s+=A[r*4+k]*B[k*4+c];C[r*4+c]=s}return C}
+function local(b){let{x,y,z,w}=b.rotation;const n=Math.hypot(x,y,z,w);if(n<1e-9){x=y=z=0;w=1}else{x/=n;y/=n;z/=n;w/=n}
+const R=[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)],s=b.scale,p=b.position;
+return[R[0]*s.x,R[1]*s.y,R[2]*s.z,p.x,R[3]*s.x,R[4]*s.y,R[5]*s.z,p.y,R[6]*s.x,R[7]*s.y,R[8]*s.z,p.z,0,0,0,1]}
+function world(list){const by=new Map(),M=new Map();list.forEach(b=>by.set(b.hash,b));
+const get=(b,d)=>{if(M.has(b))return M.get(b);const p=by.get(b.parent),P=(p&&p!==b&&d<64)?get(p,d+1):I,m=mul(P,local(b));M.set(b,m);return m};
+list.forEach(b=>get(b,0));return M}
+const SEG=[['bone_Hips','bone_Spine',.14,.10,'c'],['bone_Spine','bone_Spine1',.13,.095,'c'],['bone_Spine1','bone_Neck',.15,.105,'c'],['bone_Neck','@h',.035,.035,'s']];
+['Left','Right'].forEach(S=>{const n=x=>'bone_'+S+x;SEG.push([n('Clav'),n('Arm'),.045,.045,'c'],[n('Arm'),n('ForeArm'),.043,.043,'c'],[n('ForeArm'),n('Hand'),.034,.034,'s'],[n('LegUpper'),n('Leg'),.075,.075,'p'],[n('Leg'),n('Ankle'),.055,.055,'p'],[n('Ankle'),n('Toe'),.05,.04,'f'])});
+function init3d(){
+if(typeof THREE==='undefined')throw new Error('تعذّر تحميل مكتبة العرض ثلاثي الأبعاد، تحقق من الاتصال');
+T=THREE;ren=new T.WebGLRenderer({canvas:$('#cv'),antialias:true,alpha:true});scene=new T.Scene();
+cam=new T.PerspectiveCamera(35,1,.05,60);cam.up.set(0,0,1);tgt=new T.Vector3(0,0,.5);
+const hl=new T.HemisphereLight(0xffffff,0x6b7280,.95);hl.position.set(0,0,1);scene.add(hl);
+const dl=new T.DirectionalLight(0xffffff,.8);dl.position.set(-1,-2,3);scene.add(dl);
+const gr=new T.GridHelper(2,20,0x888888,0x888888);gr.rotation.x=Math.PI/2;gr.position.z=-.003;gr.material.transparent=true;gr.material.opacity=.3;scene.add(gr);
+SPH=new T.SphereGeometry(1,24,16);
+const m=(c,o)=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.75,metalness:0},o||{}));
+M3={c:m(0x4a5568),s:m(0xe0b08c),p:m(0x37474f),f:m(0x1c1c1c),e:m(0x1b1b1b),n:m(0xc99a78),h:m(0x2b2118),w:new T.MeshBasicMaterial({color:0xe8710a,wireframe:true,transparent:true,opacity:.55})};
+marker=new T.Group();marker.matrixAutoUpdate=false;
+const ms=new T.Mesh(new T.SphereGeometry(.018,12,8),new T.MeshBasicMaterial({color:0xd93025,depthTest:false}));ms.renderOrder=9;marker.add(ms);
+const ax=new T.AxesHelper(.12);ax.material.depthTest=false;ax.renderOrder=9;marker.add(ax);scene.add(marker);
+skel=new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial({color:0x8a919b,depthTest:false,transparent:true,opacity:.85}));skel.renderOrder=8;skel.frustumCulled=false;scene.add(skel)}
+function clr(g){while(g.children.length)g.remove(g.children[0])}
+function put(g,mesh){mesh.matrixAutoUpdate=false;mesh.matrixWorldNeedsUpdate=true;g.add(mesh);return mesh}
+function ell(g,mat,c,rw,rd,l){const v=new T.Vector3(c[0],c[1],c[2]),len=v.length();if(len<1e-6)return null;const d=v.clone().divideScalar(len),L=l==='y'?new T.Vector3(0,1,0):new T.Vector3(0,0,1);
+let e2=L.clone().addScaledVector(d,-L.dot(d));if(e2.lengthSq()<1e-6)e2=new T.Vector3(1,0,0).addScaledVector(d,-d.x);e2.normalize();const e3=new T.Vector3().crossVectors(d,e2);
+const me=new T.Mesh(SPH,mat);me.matrix.makeBasis(d.clone().multiplyScalar(len/2*1.15),e2.multiplyScalar(rw),e3.multiplyScalar(rd)).setPosition(v.multiplyScalar(.5));return put(g,me)}
+function blob(g,mat,p,r){const me=new T.Mesh(SPH,mat);me.matrix.makeScale(r[0],r[1],r[2]).setPosition(p);return put(g,me)}
+function head(g,i,ex){const l=lat[i],F=new T.Vector3(...face[i]),Lv=l==='y'?new T.Vector3(0,1,0):new T.Vector3(0,0,1);
+const hm=ell(g,M3.s,[-.19,0,0],.085,.09,l);
+const base=new T.Vector3(-.1,0,0).addScaledVector(F,.08);
+[-1,1].forEach(s=>blob(g,M3.e,base.clone().addScaledVector(Lv,s*.033),[.011,.011,.011]));
+blob(g,M3.n,new T.Vector3(-.09,0,0).addScaledVector(F,.092),[.014,.014,.014]);
+blob(g,M3.h,new T.Vector3(-.135,0,0).addScaledVector(F,-.012),[.085,l==='y'?.092:.094,l==='y'?.094:.092]);
+if(ex&&hm){const w=new T.Mesh(SPH,M3.w);w.matrix.copy(hm.matrix).multiply(new T.Matrix4().makeScale(1.06,1.06,1.06));put(g,w)}}
+function sync(){
+const Mw=world(bones),by={};last=Mw;bones.forEach((b,i)=>{if(!(b.name in by))by[b.name]=i});
+const idx=n=>n==='@h'?hid():by[n];
+bones.forEach((b,i)=>{const g=grp[i];g.matrix.set(...FX(Mw.get(b)));g.matrixWorldNeedsUpdate=true;g.visible=$('#bd').checked;clr(g)});
+SEG.forEach(([a,c,rw,rd,k])=>{const ia=idx(a),ic=idx(c);if(ia===undefined||ic===undefined||ia<0||ic<0)return;const A=bones[ia],C=bones[ic];if(C.parent!==A.hash)return;ell(grp[ia],M3[k],[C.position.x,C.position.y,C.position.z],rw,rd,lat[ia])});
+['Left','Right'].forEach(S=>{const i=by['bone_'+S+'Hand'];if(i!==undefined)ell(grp[i],M3.s,[-.09,0,0],.04,.022,lat[i])});
+{const i=hid();if(i>=0)head(grp[i],i,false)}
+const q=Mw.get(bones[sel]);marker.matrix.set(...FX(q));marker.matrixWorldNeedsUpdate=true;
+const by2=new Map();bones.forEach(b=>by2.set(b.hash,b));const pos=[];
+bones.forEach(b=>{const p=by2.get(b.parent);if(p&&p!==b){const a=Mw.get(p),c=Mw.get(b);const sx=$('#mx').checked?-1:1;pos.push(sx*a[3],a[7],a[11],sx*c[3],c[7],c[11])}});
+skel.geometry.dispose();skel.geometry=new T.BufferGeometry();skel.geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));skel.visible=$('#sl').checked;
+$('#info').textContent='world  x '+q[3].toFixed(4)+'  y '+q[7].toFixed(4)+'  z '+q[11].toFixed(4)+'  |  scale '+[0,1,2].map(i=>Math.hypot(q[i],q[i+4],q[i+8]).toFixed(3)).join(' ')+'  |  hash '+hex(bones[sel].hash);
+audit();req()}
+function frame(){dirty=false;const cc=Math.cos(pit);cam.position.set(tgt.x+dist*Math.sin(yaw)*cc,tgt.y-dist*Math.cos(yaw)*cc,tgt.z+dist*Math.sin(pit));cam.lookAt(tgt);ren.render(scene,cam)}
+function req(){if(!dirty){dirty=true;requestAnimationFrame(frame)}}
+function size(){const r=$('#wrap').getBoundingClientRect();if(!r.width||!r.height)return;ren.setPixelRatio(Math.min(devicePixelRatio||1,2));ren.setSize(r.width,r.height,false);cam.aspect=r.width/r.height;cam.updateProjectionMatrix();req()}
+function fj(b){return JSON.stringify({position:b.position,rotation:b.rotation,scale:b.scale,name:b.name,hash:b.hash,parent:b.parent},(k,v)=>typeof v==='number'&&!Number.isInteger(v)?+v.toPrecision(9):v,2)}
+function opts(){const cnt={};bones.forEach(b=>cnt[b.name]=(cnt[b.name]||0)+1);$('#bn').innerHTML=bones.map((b,i)=>'<option value="'+i+'">'+b.name+' · '+hex(b.hash)+(cnt[b.name]>1?' (مكررة)':'')+(isEd(i)?' ●':'')+'</option>').join('');$('#bn').value=sel}
+function status(t,e){const s=$('#st');s.textContent=t;s.className=e?'err':''}
+function show(){$('#ta').value=fj(bones[sel]);status('');sync()}
+function load(k){bones=DATA[k].map(mk);orig=DATA[k].map(mk);const R=world(orig);
+grp.forEach(g=>scene.remove(g));grp=bones.map(()=>{const g=new T.Group();g.matrixAutoUpdate=false;scene.add(g);return g});
+lat=[];face=[];bones.forEach((b,i)=>{const m=R.get(orig[i]);lat[i]=Math.abs(m[1])>Math.abs(m[2])?'y':'z';
+face[i]=Math.abs(m[5])>Math.abs(m[6])?[0,-Math.sign(m[5])||1,0]:[0,0,-Math.sign(m[6])||1]});
+let z0=1e9,z1=-1e9;bones.forEach((b,i)=>{const z=R.get(orig[i])[11];z0=Math.min(z0,z);z1=Math.max(z1,z)});
+tgt.set(0,0,(z0+z1)/2+.05);dist=Math.max(1.6,(z1-z0+.3)*2.1);
+const e=bones.findIndex(b=>b.name==='bone_LeftForeArm');sel=e>=0?e:0;opts();show()}
+function pick(e){if(!last)return;const r=$('#cv').getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;cam.updateMatrixWorld();let bi=-1,bd=26;
+bones.forEach((b,i)=>{const m=last.get(b),v=new T.Vector3($('#mx').checked?-m[3]:m[3],m[7],m[11]).project(cam),d=Math.hypot((v.x+1)/2*r.width-x,(1-v.y)/2*r.height-y);if(v.z<1&&d<bd){bd=d;bi=i}});
+if(bi>=0){sel=bi;$('#bn').value=sel;show()}}
+function audit(){const m=[],hs=new Map();bones.forEach(b=>hs.set(b.hash,(hs.get(b.hash)||0)+1));
+bones.forEach(b=>{const r=b.rotation,n=Math.hypot(r.x,r.y,r.z,r.w);
+if(crc(b.name)!==b.hash)m.push(b.name+': الهاش لا يطابق CRC32 للاسم');
+if(b.parent!==ROOT&&!hs.has(b.parent))m.push(b.name+': الأب غير موجود');
+if(hs.get(b.hash)>1)m.push(b.name+': هاش مكرر');
+if(Math.abs(n-1)>1e-3)m.push(b.name+': الدوران غير مطبّع ('+n.toFixed(4)+')');
+if(!b.scale.x||!b.scale.y||!b.scale.z)m.push(b.name+': مقياس صفري')});
+const ed=bones.filter((b,i)=>isEd(i)).length,a=$('#au');
+a.textContent=(m.length?'⚠ '+m.slice(0,5).join(' · '):'✓ الهاشات والأبوّة والدوران سليمة')+'  |  عظام معدَّلة: '+ed;a.className=m.length?'err':''}
+function exportEdits(){const ch=bones.filter((b,i)=>isEd(i)).map(b=>JSON.parse(fj(b))),t=JSON.stringify({skeleton:$('#sk').value,source:SRC.file,bones:ch},null,2),e=$('#ex');
+e.style.display='block';e.value=t;e.select();status(ch.length?'جاهز للنسخ: '+ch.length+' عظمة معدَّلة':'لا توجد تعديلات بعد');
+try{navigator.clipboard.writeText(t).catch(()=>{})}catch(_){}}
+function wire(){
+$('#sk').onchange=e=>load(e.target.value);
+$('#bn').onchange=e=>{sel=+e.target.value;show()};
+$('#bd').onchange=sync;$('#sl').onchange=sync;$('#mx').onchange=sync;
+$('#nq').onclick=()=>{const r=bones[sel].rotation,n=Math.hypot(r.x,r.y,r.z,r.w);if(n<1e-9){r.x=r.y=r.z=0;r.w=1}else{r.x/=n;r.y/=n;r.z/=n;r.w/=n}show()};
+$('#rh').onclick=()=>{const b=bones[sel],o=b.hash,h=crc(b.name);bones.forEach(c=>{if(c.parent===o)c.parent=h});b.hash=h;opts();show()};
+$('#xp').onclick=exportEdits;
+$('#oc').oninput=e=>{M3.c.color.set(e.target.value);req()};
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v.split(',').map(Number);yaw=v[0];pit=v[1];req()});
+$('#rb').onclick=()=>{bones[sel]=cp(orig[sel]);opts();show()};
+$('#ra').onclick=()=>{bones=orig.map(cp);opts();show()};
+$('#ta').addEventListener('input',()=>{try{const o=JSON.parse($('#ta').value),n=v=>{if(typeof v!=='number'||!isFinite(v))throw new Error('قيمة غير رقمية');return v};
+const g=(k,ks)=>{if(!o[k])throw new Error('حقل ناقص: '+k);const r={};ks.split('').forEach(c=>r[c]=n(o[k][c]));return r};
+const nb={position:g('position','xyz'),rotation:g('rotation','xyzw'),scale:g('scale','xyz')},b=bones[sel];
+Object.assign(b,nb);if(typeof o.name==='string')b.name=o.name;if(Number.isInteger(o.hash))b.hash=o.hash|0;if(Number.isInteger(o.parent))b.parent=o.parent|0;
+status('تم التطبيق');sync()}catch(e){status('خطأ: '+e.message,1)}});
+$('#ta').addEventListener('change',opts);
+const cv=$('#cv'),ptr=new Map();let moved=0,pd=0;const pdist=()=>{const a=[...ptr.values()];return Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])};
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);moved=0;if(ptr.size===2)pd=pdist()});
+cv.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const o=ptr.get(e.pointerId),dx=e.clientX-o[0],dy=e.clientY-o[1];ptr.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
+if(ptr.size===1){yaw-=dx*.008;pit=Math.max(-1.2,Math.min(1.4,pit+dy*.008))}else if(ptr.size===2){const d=pdist();if(pd)dist=Math.max(.8,Math.min(6,dist*pd/d));pd=d}req()});
+cv.addEventListener('pointerup',e=>{if(ptr.has(e.pointerId)&&ptr.size===1&&moved<6)pick(e);ptr.delete(e.pointerId)});
+cv.addEventListener('pointercancel',e=>ptr.delete(e.pointerId));
+cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(.8,Math.min(6,dist*(1+Math.sign(e.deltaY)*.08)));req()},{passive:false});
+addEventListener('resize',size)}
+try{$('#ft').textContent='المصدر: '+SRC.file+' · Unity '+SRC.unity+' · SHA-256 '+SRC.sha256;init3d();wire();size();load('male')}catch(e){$('#info').textContent='خطأ: '+e.message;$('#info').style.color='var(--sel)'}
+</script>
+</body>
+</html>
