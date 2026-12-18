@@ -1,0 +1,41 @@
+name: Empratore
+options:
+  bundleIdPrefix: com.cratos
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  Empratore:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Empratore/App
+    resources:
+      - path: Empratore/Resources
+      - path: Empratore/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cratos.empratore
+        PRODUCT_NAME: Empratore
+        INFOPLIST_FILE: Empratore/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Manual
+schemes:
+  Empratore:
+    build:
+      targets:
+        Empratore: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
